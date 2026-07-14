@@ -86,7 +86,50 @@ func (r *projectResource) Schema(ctx context.Context, req resource.SchemaRequest
 					stringplanmodifier.UseStateForUnknown(),
 				},
 			},
-
+			"domain_unit_id": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(regexache.MustCompile(`^[a-z0-9_-]+$`), "must conform to: ^[a-z0-9_-]+$ "),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"project_category": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.OneOf("", "ADMIN"),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"project_profile_id": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(regexache.MustCompile(`^[a-zA-Z0-9_-]{1,36}$`), "must conform to: ^[a-zA-Z0-9_-]{1,36}$ "),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"project_execution_role": schema.StringAttribute{
+				Optional:   true,
+				CustomType: fwtypes.ARNType,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+			},
+			"user_parameters": schema.ListAttribute{
+				CustomType: fwtypes.NewListNestedObjectTypeOf[dsEnvironmentConfigurationUserParameter](ctx),
+				Optional:   true,
+			},
 			"glossary_terms": schema.ListAttribute{
 				CustomType:  fwtypes.ListOfStringType,
 				ElementType: types.StringType,
@@ -197,6 +240,7 @@ func (r *projectResource) Create(ctx context.Context, req resource.CreateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
 	createTimeout := r.CreateTimeout(ctx, plan.Timeouts)
 	_, err = waitProjectCreated(ctx, conn, plan.DomainIdentifier.ValueString(), plan.ID.ValueString(), createTimeout)
 	if err != nil {
@@ -428,18 +472,41 @@ func (projectImportID) Parse(id string) (string, map[string]any, error) {
 
 type projectResourceModel struct {
 	framework.WithRegionModel
-	Description       types.String                                            `tfsdk:"description"`
-	DomainIdentifier  types.String                                            `tfsdk:"domain_identifier"`
-	Name              types.String                                            `tfsdk:"name"`
-	CreatedBy         types.String                                            `tfsdk:"created_by"`
-	ID                types.String                                            `tfsdk:"id"`
-	CreatedAt         timetypes.RFC3339                                       `tfsdk:"created_at"`
-	FailureReasons    fwtypes.ListNestedObjectValueOf[dsProjectDeletionError] `tfsdk:"failure_reasons"`
-	LastUpdatedAt     timetypes.RFC3339                                       `tfsdk:"last_updated_at"`
-	ProjectStatus     fwtypes.StringEnum[awstypes.ProjectStatus]              `tfsdk:"project_status"`
-	Timeouts          timeouts.Value                                          `tfsdk:"timeouts"`
-	SkipDeletionCheck types.Bool                                              `tfsdk:"skip_deletion_check"`
-	GlossaryTerms     fwtypes.ListValueOf[types.String]                       `tfsdk:"glossary_terms"`
+	Description          types.String                                                             `tfsdk:"description"`
+	DomainIdentifier     types.String                                                             `tfsdk:"domain_identifier"`
+	DomainUnitId         types.String                                                             `tfsdk:"domain_unit_id"`
+	ProjectCategory      types.String                                                             `tfsdk:"project_category"`
+	ProjectProfileId     types.String                                                             `tfsdk:"project_profile_id"`
+	ProjectExecutionRole fwtypes.ARN                                                              `tfsdk:"project_execution_role"`
+	UserParameters       fwtypes.ListNestedObjectValueOf[dsEnvironmentConfigurationUserParameter] `tfsdk:"user_parameters"`
+	Name                 types.String                                                             `tfsdk:"name"`
+	CreatedBy            types.String                                                             `tfsdk:"created_by"`
+	ID                   types.String                                                             `tfsdk:"id"`
+	CreatedAt            timetypes.RFC3339                                                        `tfsdk:"created_at"`
+	FailureReasons       fwtypes.ListNestedObjectValueOf[dsProjectDeletionError]                  `tfsdk:"failure_reasons"`
+	LastUpdatedAt        timetypes.RFC3339                                                        `tfsdk:"last_updated_at"`
+	ProjectStatus        fwtypes.StringEnum[awstypes.ProjectStatus]                               `tfsdk:"project_status"`
+	Timeouts             timeouts.Value                                                           `tfsdk:"timeouts"`
+	SkipDeletionCheck    types.Bool                                                               `tfsdk:"skip_deletion_check"`
+	GlossaryTerms        fwtypes.ListValueOf[types.String]                                        `tfsdk:"glossary_terms"`
+}
+
+type dsEnvironmentConfigurationUserParameter struct {
+	EnvironmentConfigurationName types.String                                            `tfsdk:"environment_configuration_name"`
+	EnvironmentId                types.String                                            `tfsdk:"environment_id"`
+	EnvironmentParameters        fwtypes.ListNestedObjectValueOf[dsEnvironmentParameter] `tfsdk:"environment_parameters"`
+	EnvironmentResolvedAccount   fwtypes.ObjectValueOf[dsEnvironmentResolvedAccount]     `tfsdk:"environment_resolved_account"`
+}
+
+type dsEnvironmentParameter struct {
+	Name  types.String `tfsdk:"name"`
+	Value types.String `tfsdk:"value"`
+}
+
+type dsEnvironmentResolvedAccount struct {
+	AwsAccountId        types.String `tfsdk:"aws_account_id"`
+	RegionName          types.String `tfsdk:"region_name"`
+	SourceAccountPoolId types.String `tfsdk:"source_account_pool_id"`
 }
 
 type dsProjectDeletionError struct {
